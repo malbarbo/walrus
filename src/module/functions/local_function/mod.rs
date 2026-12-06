@@ -38,7 +38,12 @@ pub struct LocalFunction {
 
 impl LocalFunction {
     /// Creates a new definition of a local function from its components.
-    pub(crate) fn new(args: Vec<LocalId>, builder: FunctionBuilder) -> LocalFunction {
+    pub(crate) fn new(args: Vec<LocalId>, mut builder: FunctionBuilder) -> LocalFunction {
+        // A sequence grows by doubling while it is built, and nothing is
+        // pushed once the body is finished: give back what it never used.
+        for (_, seq) in builder.arena.iter_mut() {
+            seq.instrs.shrink_to_fit();
+        }
         LocalFunction {
             args,
             builder,
