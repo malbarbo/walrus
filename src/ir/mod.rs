@@ -639,6 +639,7 @@ pub enum Instr {
     ///
     /// If cast succeeds: branch to label with cast value on stack.
     /// If cast fails: fall through with original value on stack.
+    #[walrus(boxed)]
     BrOnCast {
         /// Branch target
         block: InstrSeqId,
@@ -658,6 +659,7 @@ pub enum Instr {
     ///
     /// If cast fails: branch to label with original value.
     /// If cast succeeds: fall through with cast value.
+    #[walrus(boxed)]
     BrOnCastFail {
         /// Branch target
         block: InstrSeqId,

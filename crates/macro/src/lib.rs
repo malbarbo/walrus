@@ -48,6 +48,7 @@ struct WalrusVariantOpts {
     display_name: Option<syn::Ident>,
     display_extra: Option<syn::Ident>,
     skip_builder: bool,
+    boxed: bool,
 }
 
 #[derive(Default)]
@@ -115,6 +116,7 @@ impl Parse for WalrusVariantOpts {
             DisplayName(syn::Ident),
             DisplayExtra(syn::Ident),
             SkipBuilder,
+            Boxed,
         }
 
         let attrs = Punctuated::<_, syn::token::Comma>::parse_terminated(input)?;
@@ -124,6 +126,7 @@ impl Parse for WalrusVariantOpts {
                 Attr::DisplayName(ident) => ret.display_name = Some(ident),
                 Attr::DisplayExtra(ident) => ret.display_extra = Some(ident),
                 Attr::SkipBuilder => ret.skip_builder = true,
+                Attr::Boxed => ret.boxed = true,
             }
         }
         return Ok(ret);
@@ -143,6 +146,9 @@ impl Parse for WalrusVariantOpts {
                 }
                 if attr == "skip_builder" {
                     return Ok(Attr::SkipBuilder);
+                }
+                if attr == "boxed" {
+                    return Ok(Attr::Boxed);
                 }
                 Err(Error::new(attr.span(), "unexpected attribute"))
             }
@@ -175,6 +181,11 @@ fn create_types(attrs: &[syn::Attribute], variants: &[WalrusVariant]) -> impl qu
         .map(|v| {
             let name = &v.syn.ident;
             let attrs = &v.syn.attrs;
+            let wrap = if v.opts.boxed {
+                quote! { Box::new(x) }
+            } else {
+                quote! { x }
+            };
             let fields = v.syn.fields.iter().map(|f| {
                 let name = &f.ident;
                 let attrs = &f.attrs;
@@ -194,7 +205,7 @@ fn create_types(attrs: &[syn::Attribute], variants: &[WalrusVariant]) -> impl qu
                 impl From<#name> for Instr {
                     #[inline]
                     fn from(x: #name) -> Instr {
-                        Instr::#name(x)
+                        Instr::#name(#wrap)
                     }
                 }
             }
@@ -205,6 +216,12 @@ fn create_types(attrs: &[syn::Attribute], variants: &[WalrusVariant]) -> impl qu
         .iter()
         .map(|v| {
             let name = &v.syn.ident;
+            // A boxed variant's payload is reached through its `Box`.
+            let (shared, exclusive) = if v.opts.boxed {
+                (quote! { &**x }, quote! { &mut **x })
+            } else {
+                (quote! { x }, quote! { x })
+            };
             let snake_name = name.to_string().to_snake_case();
 
             let is_name = format!("is_{}", snake_name);
@@ -265,7 +282,7 @@ fn create_types(attrs: &[syn::Attribute], variants: &[WalrusVariant]) -> impl qu
                 #[inline]
                 fn #ref_name(&self) -> Option<&#name> {
                     if let Instr::#name(ref x) = *self {
-                        Some(x)
+                        Some(#shared)
                     } else {
                         None
                     }
@@ -275,7 +292,7 @@ fn create_types(attrs: &[syn::Attribute], variants: &[WalrusVariant]) -> impl qu
                 #[inline]
                 pub fn #mut_name(&mut self) -> Option<&mut #name> {
                     if let Instr::#name(ref mut x) = *self {
-                        Some(x)
+                        Some(#exclusive)
                     } else {
                         None
                     }
@@ -307,9 +324,16 @@ fn create_types(attrs: &[syn::Attribute], variants: &[WalrusVariant]) -> impl qu
         .map(|v| {
             let name = &v.syn.ident;
             let attrs = &v.syn.attrs;
-            quote! {
-                #( #attrs )*
-                #name(#name)
+            if v.opts.boxed {
+                quote! {
+                    #( #attrs )*
+                    #name(Box<#name>)
+                }
+            } else {
+                quote! {
+                    #( #attrs )*
+                    #name(#name)
+                }
             }
         })
         .collect();
