@@ -7,11 +7,11 @@
 mod traversals;
 pub use self::traversals::*;
 
+use crate::id::Id;
 use crate::{
     DataId, ElementId, FunctionId, GlobalId, HeapType, LocalFunction, MemoryId, ModuleTypes,
     RefType, TableId, TagId, TypeId, ValType,
 };
-use id_arena::Id;
 use std::fmt;
 use std::ops::{Deref, DerefMut};
 use walrus_macro::walrus_instr;
@@ -976,6 +976,7 @@ pub enum Instr {
 
     /// `try_table ... end` - exception handling with catch table (modern proposal)
     #[walrus(skip_builder)]
+    #[walrus(boxed)]
     TryTable {
         /// The id of this `try_table` instruction's inner `InstrSeq`.
         seq: InstrSeqId,
@@ -997,6 +998,7 @@ pub enum Instr {
     // Support these as long as browsers also support them
     /// `try blocktype ... end` - try block with catch handlers (legacy)
     #[walrus(skip_builder)]
+    #[walrus(boxed)]
     Try {
         /// The id of this `try` block's inner `InstrSeq` (the try body).
         seq: InstrSeqId,
@@ -1078,8 +1080,10 @@ pub enum Value {
     F32(f32),
     /// A constant 64-bit float
     F64(f64),
-    /// A constant 128-bit vector register
-    V128(u128),
+    /// A constant 128-bit vector register, its bytes in little-endian order
+    /// (`u128::to_le_bytes`): a `u128` would align every `Value`, and so
+    /// every `Instr`, to 16 bytes.
+    V128([u8; 16]),
 }
 
 impl fmt::Display for Value {
@@ -1089,7 +1093,7 @@ impl fmt::Display for Value {
             Value::I64(i) => i.fmt(f),
             Value::F32(i) => i.fmt(f),
             Value::F64(i) => i.fmt(f),
-            Value::V128(i) => i.fmt(f),
+            Value::V128(i) => u128::from_le_bytes(*i).fmt(f),
         }
     }
 }
@@ -1659,7 +1663,11 @@ impl StoreKind {
 
 /// Arguments to memory operations, containing a constant offset from a dynamic
 /// address as well as a predicted alignment.
+///
+/// Packed to four bytes, so that it is 12 bytes rather than 16 and every
+/// memory instruction fits a smaller `Instr`; read its fields by value.
 #[derive(Debug, Copy, Clone)]
+#[repr(C, packed(4))]
 pub struct MemArg {
     /// The alignment of the memory operation, must be a power of two
     pub align: u32,

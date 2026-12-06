@@ -18,6 +18,7 @@ mod types;
 
 use crate::emit::{Emit, EmitContext, IdsToIndices};
 use crate::error::Result;
+use crate::id::Id;
 pub use crate::ir::InstrLocId;
 pub use crate::module::custom::{
     CustomSection, CustomSectionId, ModuleCustomSections, RawCustomSection, TypedCustomSectionId,
@@ -41,7 +42,6 @@ pub use crate::module::tags::{ModuleTags, Tag, TagId, TagKind};
 pub use crate::module::types::ModuleTypes;
 use crate::parse::IndicesToIds;
 use anyhow::{bail, Context};
-use id_arena::Id;
 use log::warn;
 use std::fs;
 use std::mem;

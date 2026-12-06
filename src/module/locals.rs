@@ -1,8 +1,8 @@
 //! All the locals used by functions in a wasm module.
 
+use crate::id::Arena;
 use crate::ir::{Local, LocalId};
 use crate::ty::ValType;
-use id_arena::Arena;
 
 /// The set of locals in each function in this module.
 #[derive(Debug, Default)]

@@ -269,8 +269,8 @@ impl From<TagId> for ExportItem {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::id::Arena;
     use crate::{FunctionBuilder, Module};
-    use id_arena::Arena;
 
     /// this function always returns the same ID
     fn always_the_same_id<T>() -> Id<T> {

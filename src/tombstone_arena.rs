@@ -1,5 +1,5 @@
+use crate::id::Arena as InnerArena;
 use crate::map::IdHashSet;
-use id_arena::Arena as InnerArena;
 use std::ops::{Index, IndexMut};
 
 #[cfg(feature = "parallel")]
@@ -7,7 +7,7 @@ use rayon::iter::plumbing::UnindexedConsumer;
 #[cfg(feature = "parallel")]
 use rayon::prelude::*;
 
-pub use id_arena::Id;
+pub use crate::id::Id;
 
 /// A wrapper around an `id_arena::Arena` that adds a tombstone set for deleting
 /// items.
@@ -149,7 +149,7 @@ impl<T> IndexMut<Id<T>> for TombstoneArena<T> {
 #[derive(Debug)]
 pub struct IterMut<'a, T: 'a> {
     dead: &'a IdHashSet<T>,
-    inner: id_arena::IterMut<'a, T, id_arena::DefaultArenaBehavior<T>>,
+    inner: id_arena::IterMut<'a, T, crate::id::Behavior<T>>,
 }
 
 impl<'a, T: 'a> Iterator for IterMut<'a, T> {
@@ -169,7 +169,7 @@ impl<'a, T: 'a> Iterator for IterMut<'a, T> {
 #[cfg(feature = "parallel")]
 pub struct ParIterMut<'a, T: 'a + Send + Sync> {
     dead: &'a IdHashSet<T>,
-    inner: id_arena::ParIterMut<'a, T, id_arena::DefaultArenaBehavior<T>>,
+    inner: id_arena::ParIterMut<'a, T, crate::id::Behavior<T>>,
 }
 
 #[cfg(feature = "parallel")]

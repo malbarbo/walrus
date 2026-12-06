@@ -112,7 +112,8 @@ pub fn dfs_in_order<'instr>(
 
                 // Pause iteration through this sequence's instructions.
                 // Traverse the try_table body.
-                Instr::TryTable(TryTable { seq, catches }) => {
+                Instr::TryTable(i) => {
+                    let TryTable { seq, catches } = &**i;
                     stack.push((seq_id, index + 1));
                     // Visit catch clauses to mark tags as used.
                     // Note: The labels in TryTable catches are branch targets, not handler
@@ -127,7 +128,8 @@ pub fn dfs_in_order<'instr>(
                 }
 
                 // Pause iteration and traverse the try body and all catch handlers.
-                Instr::Try(Try { seq, catches }) => {
+                Instr::Try(i) => {
+                    let Try { seq, catches } = &**i;
                     stack.push((seq_id, index + 1));
                     // Visit catch instructions in order.
                     for catch in catches.iter() {
@@ -250,7 +252,8 @@ pub fn dfs_pre_order_mut(
                     stack.push(*consequent);
                 }
 
-                Instr::TryTable(TryTable { seq, catches }) => {
+                Instr::TryTable(i) => {
+                    let TryTable { seq, catches } = &mut **i;
                     // Visit catch clauses to mark tags as used.
                     // Note: The labels in TryTable catches are branch targets, not handler
                     // blocks. They reference blocks already in the control flow and will be
@@ -261,7 +264,8 @@ pub fn dfs_pre_order_mut(
                     stack.push(*seq);
                 }
 
-                Instr::Try(Try { seq, catches }) => {
+                Instr::Try(i) => {
+                    let Try { seq, catches } = &mut **i;
                     for catch in catches.iter_mut() {
                         catch.visit_mut(visitor);
                     }
@@ -395,7 +399,7 @@ mod tests {
         let tag_id = module.tags.add(tag_type);
         let mut builder = crate::FunctionBuilder::new(&mut module.types, &[], &[]);
 
-        let try_block = Instr::Try(Try {
+        let try_block = Instr::from(Try {
             seq: builder
                 .dangling_instr_seq(block_ty)
                 .i32_const(7)

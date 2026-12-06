@@ -1,7 +1,7 @@
 //! Walrus-specific hash maps and hash sets which typically hash much more
 //! quickly than libstd's hash map which isn't optimized for speed.
 
-use id_arena::Id;
+use crate::id::Id;
 use std::collections::{HashMap, HashSet};
 use std::hash::{BuildHasher, Hasher};
 

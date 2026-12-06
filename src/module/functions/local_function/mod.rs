@@ -408,7 +408,7 @@ fn append_instruction(ctx: &mut ValidationContext, inst: Operator, loc: InstrLoc
         Operator::F64Const { value } => const_(ctx, Value::F64(f64::from_bits(value.bits()))),
         Operator::V128Const { value } => {
             let val = crate::const_expr::v128_to_u128(&value);
-            const_(ctx, Value::V128(val))
+            const_(ctx, Value::V128(val.to_le_bytes()))
         }
         Operator::I32Eqz => unop(ctx, UnaryOp::I32Eqz),
         Operator::I32Eq => binop(ctx, BinaryOp::I32Eq),

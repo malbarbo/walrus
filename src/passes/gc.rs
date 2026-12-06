@@ -3,10 +3,10 @@
 //! This commit will remove functions, data, etc, that are not referenced
 //! internally and can be safely removed.
 
+use crate::id::Id;
 use crate::map::IdHashSet;
 use crate::passes::used::Used;
 use crate::{ImportKind, Module};
-use id_arena::Id;
 
 /// Run GC passes over the module specified.
 pub fn run(m: &mut Module) {

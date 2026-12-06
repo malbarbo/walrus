@@ -42,6 +42,7 @@ pub mod dot;
 mod emit;
 mod error;
 mod function_builder;
+mod id;
 pub mod ir;
 mod map;
 mod module;

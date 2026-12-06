@@ -1,9 +1,9 @@
 //! WebAssembly function and value types.
 
 use crate::error::Result;
+use crate::id::Id;
 use crate::tombstone_arena::Tombstone;
 use anyhow::bail;
-use id_arena::Id;
 use std::cmp::Ordering;
 use std::convert::TryFrom;
 use std::fmt;

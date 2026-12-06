@@ -1,5 +1,5 @@
+use crate::id::Id;
 use crate::{CodeTransform, Function, InstrLocId, ModuleFunctions};
-use id_arena::Id;
 use std::{cmp::Ordering, ops::Range};
 
 use super::dwarf::AddressSearchPreference;

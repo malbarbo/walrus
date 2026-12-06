@@ -1,5 +1,5 @@
+use crate::id::Id;
 use crate::tombstone_arena::{Tombstone, TombstoneArena};
-use id_arena::Id;
 use std::collections::HashMap;
 use std::hash::Hash;
 use std::ops;
