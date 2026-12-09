@@ -674,32 +674,55 @@ impl Remap<'_> {
     }
 }
 
-impl wasm_encoder::reencode::Reencode for Remap<'_> {
-    type Error = std::convert::Infallible;
-    fn data_index(&mut self, i: u32) -> Result<u32, wasm_encoder::reencode::Error> {
-        Ok(self.remap(&self.dense.data, i, "data"))
+macro_rules! remap {
+    ($($method:ident, $kind:ident, $what:literal;)*) => {
+        impl wasm_encoder::reencode::Reencode for Remap<'_> {
+            type Error = std::convert::Infallible;
+            $(
+                fn $method(&mut self, i: u32) -> Result<u32, wasm_encoder::reencode::Error> {
+                    Ok(self.remap(&self.dense.$kind, i, $what))
+                }
+            )*
+        }
+    };
+}
+
+remap! {
+    data_index, data, "data";
+    element_index, elements, "element";
+    function_index, funcs, "function";
+    global_index, globals, "global";
+    memory_index, memories, "memory";
+    table_index, tables, "table";
+    tag_index, tags, "tag";
+    type_index, types, "type";
+}
+
+/// A packed body with its final indices, and the length of its body past
+/// the size: `wasm_encoder::reencode::utils::parse_function_body`, but into
+/// bytes of its own rather than a code section, which the bodies are encoded
+/// in parallel for.
+fn reencode_packed(
+    p: &local_function::Packed,
+    dense: &crate::emit::Dense,
+    func: FunctionId,
+    name: Option<&str>,
+) -> (Vec<u8>, usize) {
+    use wasm_encoder::reencode::Reencode;
+    let reader =
+        wasmparser::BinaryReader::new_features(&p.body, 0, wasmparser::WasmFeatures::all());
+    let body = wasmparser::FunctionBody::new(reader);
+    let mut remap = Remap { dense, func, name };
+    let mut f = remap
+        .new_function_with_parsed_locals(&body)
+        .expect("a packed body's locals");
+    let mut ops = body.get_operators_reader().expect("a packed body");
+    while !ops.eof() {
+        f.instruction(&remap.parse_instruction(&mut ops).expect("a packed body"));
     }
-    fn element_index(&mut self, i: u32) -> Result<u32, wasm_encoder::reencode::Error> {
-        Ok(self.remap(&self.dense.elements, i, "element"))
-    }
-    fn function_index(&mut self, i: u32) -> Result<u32, wasm_encoder::reencode::Error> {
-        Ok(self.remap(&self.dense.funcs, i, "function"))
-    }
-    fn global_index(&mut self, i: u32) -> Result<u32, wasm_encoder::reencode::Error> {
-        Ok(self.remap(&self.dense.globals, i, "global"))
-    }
-    fn memory_index(&mut self, i: u32) -> Result<u32, wasm_encoder::reencode::Error> {
-        Ok(self.remap(&self.dense.memories, i, "memory"))
-    }
-    fn table_index(&mut self, i: u32) -> Result<u32, wasm_encoder::reencode::Error> {
-        Ok(self.remap(&self.dense.tables, i, "table"))
-    }
-    fn tag_index(&mut self, i: u32) -> Result<u32, wasm_encoder::reencode::Error> {
-        Ok(self.remap(&self.dense.tags, i, "tag"))
-    }
-    fn type_index(&mut self, i: u32) -> Result<u32, wasm_encoder::reencode::Error> {
-        Ok(self.remap(&self.dense.types, i, "type"))
-    }
+    let mut wasm = Vec::with_capacity(p.body.len() + 5);
+    f.encode(&mut wasm);
+    (wasm, f.byte_len())
 }
 
 fn collect_non_default_code_offsets(
@@ -735,34 +758,9 @@ impl Emit for ModuleFunctions {
                 log::debug!("emit function {:?} {:?}", id, cx.module.funcs.get(id).name);
                 let mut wasm = Vec::new();
                 if let Some(p) = &func.packed {
-                    let reader = wasmparser::BinaryReader::new_features(
-                        &p.body,
-                        0,
-                        wasmparser::WasmFeatures::all(),
-                    );
-                    let body = wasmparser::FunctionBody::new(reader);
-                    let mut remap = Remap {
-                        dense: &dense,
-                        func: id,
-                        name: cx.module.funcs.get(id).name.as_deref(),
-                    };
-                    use wasm_encoder::reencode::Reencode;
-                    let mut f = remap
-                        .new_function_with_parsed_locals(&body)
-                        .expect("a packed body's locals");
-                    let mut ops = body.get_operators_reader().expect("a packed body");
-                    while !ops.eof() {
-                        f.instruction(&remap.parse_instruction(&mut ops).expect("a packed body"));
-                    }
-                    f.encode(&mut wasm);
-                    return (
-                        wasm,
-                        f.byte_len(),
-                        id,
-                        Default::default(),
-                        Default::default(),
-                        None,
-                    );
+                    let name = cx.module.funcs.get(id).name.as_deref();
+                    let (wasm, byte_len) = reencode_packed(p, &dense, id, name);
+                    return (wasm, byte_len, id, None, None);
                 }
                 let mut map = if generate_map { Some(Vec::new()) } else { None };
 
@@ -780,8 +778,7 @@ impl Emit for ModuleFunctions {
                     wasm,
                     wasm_function.byte_len(),
                     id,
-                    used_locals,
-                    local_indices,
+                    Some((used_locals, local_indices)),
                     map,
                 )
             })
@@ -791,11 +788,14 @@ impl Emit for ModuleFunctions {
         cx.indices.locals.reserve(bytes.len());
 
         let mut offset_data = Vec::new();
-        for (wasm, byte_len, id, used_locals, local_indices, map) in bytes {
+        for (wasm, byte_len, id, locals, map) in bytes {
             let leb_len = wasm.len() - byte_len;
             wasm_code_section.raw(&wasm[leb_len..]);
-            cx.indices.locals.insert(id, local_indices);
-            cx.locals.insert(id, used_locals);
+            // A packed body names no local: see `Module::pack`.
+            if let Some((used_locals, local_indices)) = locals {
+                cx.indices.locals.insert(id, local_indices);
+                cx.locals.insert(id, used_locals);
+            }
             offset_data.push((byte_len, id, map, leb_len));
         }
         cx.wasm_module.section(&wasm_code_section);

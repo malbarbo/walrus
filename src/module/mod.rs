@@ -333,12 +333,7 @@ impl Module {
     /// Packs every local function's body that is not packed yet: see
     /// [`Module::pack`].
     pub fn pack_functions(&mut self) {
-        let ids: Vec<crate::FunctionId> = self
-            .funcs
-            .iter_local()
-            .filter(|(_, l)| !l.is_packed())
-            .map(|(id, _)| id)
-            .collect();
+        let ids: Vec<crate::FunctionId> = self.funcs.iter_local().map(|(id, _)| id).collect();
         self.pack(&ids);
     }
 
@@ -348,10 +343,18 @@ impl Module {
     /// walk a packed body's IR afterwards, and the name section names none
     /// of its locals, nor does the code transform map its instructions.
     ///
-    /// Panics if a body names an id of another module.
+    /// Panics if a body names an id of another module, or if the types'
+    /// arena holds 2^20 types or more.
     pub fn pack(&mut self, ids: &[crate::FunctionId]) {
         #[cfg(feature = "parallel")]
         use rayon::prelude::*;
+        // wasmparser reads a heap type's index in 20 bits, and a packed body
+        // names a type by its arena index, the dead ones counted.
+        assert!(
+            self.types.arena_len() < 1 << 20,
+            "{} types: a packed body names a type in 20 bits",
+            self.types.arena_len()
+        );
         let identity = crate::emit::IdsToIndices::identity(self);
         for chunk in ids.chunks(4096) {
             let this = &*self;
@@ -361,9 +364,11 @@ impl Module {
                     _ => None,
                 })
                 .collect();
-            for (id, p) in packed {
-                self.funcs.get_mut(id).kind.unwrap_local_mut().set_packed(p);
-            }
+            // The IR is freed on every thread, not on the caller's alone.
+            let ir: Vec<_> = (packed.into_iter())
+                .map(|(id, p)| self.funcs.get_mut(id).kind.unwrap_local_mut().set_packed(p))
+                .collect();
+            maybe_parallel!(ir.(into_iter | into_par_iter)).for_each(drop);
         }
     }
 
@@ -380,7 +385,9 @@ impl Module {
         let mut ref_funcs: IdHashSet<crate::Function> = IdHashSet::default();
         for func in self.funcs.iter() {
             if let FunctionKind::Local(local) = &func.kind {
-                ref_funcs.extend(local.ref_funcs());
+                local.ref_funcs(&mut |f| {
+                    ref_funcs.insert(f);
+                });
             }
         }
 

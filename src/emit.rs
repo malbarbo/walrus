@@ -124,31 +124,6 @@ impl IdsToIndices {
     }
 }
 
-/// The arena of each kind a body names.
-#[derive(Debug, Clone, Copy)]
-pub(crate) struct Arenas {
-    pub tables: u32,
-    pub types: u32,
-    pub funcs: u32,
-    pub globals: u32,
-    pub memories: u32,
-    pub elements: u32,
-    pub data: u32,
-    pub tags: u32,
-}
-
-/// Arena index to final index, for each kind a packed body names.
-pub(crate) struct Dense {
-    pub tables: Vec<u32>,
-    pub types: Vec<u32>,
-    pub funcs: Vec<u32>,
-    pub globals: Vec<u32>,
-    pub memories: Vec<u32>,
-    pub elements: Vec<u32>,
-    pub data: Vec<u32>,
-    pub tags: Vec<u32>,
-}
-
 fn dense<T>(map: &IdHashMap<T, u32>) -> Vec<u32> {
     let n = map.keys().map(|id| id.index() + 1).max().unwrap_or(0);
     let mut v = vec![u32::MAX; n];
@@ -158,34 +133,39 @@ fn dense<T>(map: &IdHashMap<T, u32>) -> Vec<u32> {
     v
 }
 
-impl IdsToIndices {
-    /// The identity over `module`'s arenas: every id its arena index.
-    pub(crate) fn identity(module: &crate::Module) -> IdsToIndices {
-        IdsToIndices {
-            identity: Some(Arenas {
-                tables: module.tables.arena(),
-                types: module.types.arena(),
-                funcs: module.funcs.arena(),
-                globals: module.globals.arena(),
-                memories: module.memories.arena(),
-                elements: module.elements.arena(),
-                data: module.data.arena(),
-                tags: module.tags.arena(),
-            }),
-            ..Default::default()
+// Each kind a packed body names, its field the same in `IdsToIndices`, in
+// `Module` and in the two tables below.
+macro_rules! packed_kinds {
+    ($($kind:ident),*) => {
+        /// The arena of each kind a body names.
+        #[derive(Debug, Clone, Copy)]
+        pub(crate) struct Arenas {
+            $(pub $kind: u32,)*
         }
-    }
 
-    pub(crate) fn dense(&self) -> Dense {
-        Dense {
-            tables: dense(&self.tables),
-            types: dense(&self.types),
-            funcs: dense(&self.funcs),
-            globals: dense(&self.globals),
-            memories: dense(&self.memories),
-            elements: dense(&self.elements),
-            data: dense(&self.data),
-            tags: dense(&self.tags),
+        /// Arena index to final index, for each kind a packed body names.
+        pub(crate) struct Dense {
+            $(pub $kind: Vec<u32>,)*
         }
-    }
+
+        impl IdsToIndices {
+            /// The identity over `module`'s arenas: every id its arena index.
+            pub(crate) fn identity(module: &crate::Module) -> IdsToIndices {
+                IdsToIndices {
+                    identity: Some(Arenas {
+                        $($kind: module.$kind.arena(),)*
+                    }),
+                    ..Default::default()
+                }
+            }
+
+            pub(crate) fn dense(&self) -> Dense {
+                Dense {
+                    $($kind: dense(&self.$kind),)*
+                }
+            }
+        }
+    };
 }
+
+packed_kinds!(tables, types, funcs, globals, memories, elements, data, tags);

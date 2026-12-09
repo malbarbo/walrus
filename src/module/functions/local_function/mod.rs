@@ -148,6 +148,10 @@ impl LocalFunction {
 
     /// Get the id of this function's entry block.
     pub fn entry_block(&self) -> InstrSeqId {
+        assert!(
+            self.packed.is_none(),
+            "the body is packed: its IR is gone (`Module::pack`)"
+        );
         self.builder.entry.unwrap()
     }
 
@@ -304,20 +308,18 @@ impl LocalFunction {
         self.packed.is_some()
     }
 
-    /// The `ref.func` targets in walk order, repeats kept.
-    pub(crate) fn ref_funcs(&self) -> Vec<FunctionId> {
+    /// Hands `f` each `ref.func` target in walk order, repeats kept.
+    pub(crate) fn ref_funcs(&self, f: &mut impl FnMut(FunctionId)) {
         if let Some(p) = &self.packed {
-            return p.ref_funcs.to_vec();
+            return p.ref_funcs.iter().copied().for_each(f);
         }
-        struct V(Vec<FunctionId>);
-        impl<'a> Visitor<'a> for V {
+        struct V<'f, F>(&'f mut F);
+        impl<'a, F: FnMut(FunctionId)> Visitor<'a> for V<'_, F> {
             fn visit_ref_func(&mut self, instr: &crate::ir::RefFunc) {
-                self.0.push(instr.func);
+                (self.0)(instr.func);
             }
         }
-        let mut v = V(Vec::new());
-        dfs_in_order(&mut v, self, self.entry_block());
-        v.0
+        dfs_in_order(&mut V(f), self, self.entry_block());
     }
 
     /// The body encoded with every id its arena index.
@@ -325,20 +327,40 @@ impl LocalFunction {
         let (locals_types, _, local_indices) = self.emit_locals(module, identity);
         let mut f = wasm_encoder::Function::new(locals_types);
         self.emit_instructions(identity, &local_indices, &mut f, None);
-        let mut data: Vec<DataId> = self.used_data_segments().into_iter().collect();
-        data.sort_unstable();
+        // What `size`, `ref_funcs` and `used_data_segments` answer, in one walk.
+        #[derive(Default)]
+        struct Facts {
+            size: u64,
+            ref_funcs: Vec<FunctionId>,
+            data: Vec<DataId>,
+        }
+        impl<'a> Visitor<'a> for Facts {
+            fn start_instr_seq(&mut self, seq: &'a InstrSeq) {
+                self.size += seq.len() as u64;
+            }
+            fn visit_ref_func(&mut self, instr: &crate::ir::RefFunc) {
+                self.ref_funcs.push(instr.func);
+            }
+            fn visit_data_id(&mut self, id: &DataId) {
+                self.data.push(*id);
+            }
+        }
+        let mut facts = Facts::default();
+        dfs_in_order(&mut facts, self, self.entry_block());
         Packed {
             body: f.into_raw_body().into_boxed_slice(),
-            size: self.size(),
-            ref_funcs: self.ref_funcs().into_boxed_slice(),
-            data: data.into_boxed_slice(),
+            size: facts.size,
+            ref_funcs: facts.ref_funcs.into_boxed_slice(),
+            data: facts.data.into_boxed_slice(),
         }
     }
 
-    /// Replaces the IR with the packed body.
-    pub(crate) fn set_packed(&mut self, packed: Packed) {
-        self.builder = FunctionBuilder::without_entry(self.builder.ty);
+    /// Replaces the IR with the packed body, and hands the IR back, for the
+    /// caller to drop where it likes.
+    pub(crate) fn set_packed(&mut self, packed: Packed) -> FunctionBuilder {
         self.packed = Some(Box::new(packed));
+        let ty = self.builder.ty;
+        std::mem::replace(&mut self.builder, FunctionBuilder::without_entry(ty))
     }
 
     /// Emit this function's instruction sequence.

@@ -28,6 +28,11 @@ pub struct ModuleTypes {
 }
 
 impl ModuleTypes {
+    /// How many types the arena has held, the dead ones counted.
+    pub(crate) fn arena_len(&self) -> usize {
+        self.arena.next_id().index()
+    }
+
     /// The arena every id of this kind is from.
     pub(crate) fn arena(&self) -> u32 {
         self.arena.next_id().arena()
