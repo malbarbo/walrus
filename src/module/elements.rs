@@ -68,6 +68,11 @@ pub struct ModuleElements {
 }
 
 impl ModuleElements {
+    /// The arena every id of this kind is from.
+    pub(crate) fn arena(&self) -> u32 {
+        self.arena.next_id().arena()
+    }
+
     /// Get an element associated with an ID
     pub fn get(&self, id: ElementId) -> &Element {
         &self.arena[id]

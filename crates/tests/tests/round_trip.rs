@@ -78,6 +78,25 @@ fn run(wat_path: &Path) -> Result<(), anyhow::Error> {
     let out_wat = strip_producers_section(&out_wat);
     let checker = walrus_tests::FileCheck::from_file(wat_path);
     checker.check(&out_wat);
+
+    // A packed function is emitted as the same bytes as its IR, but for
+    // local names, which it does not keep.
+    let emit = |pack: bool| -> Result<Vec<u8>, anyhow::Error> {
+        let mut module = walrus::Module::from_buffer(&wasm)?;
+        walrus::passes::gc::run(&mut module);
+        let locals: Vec<_> = module.locals.iter().map(|l| l.id()).collect();
+        for local in locals {
+            module.locals.get_mut(local).name = None;
+        }
+        if pack {
+            module.pack_functions();
+        }
+        Ok(module.emit_wasm())
+    };
+    assert!(
+        emit(false)? == emit(true)?,
+        "packed bodies emit other bytes"
+    );
     Ok(())
 }
 

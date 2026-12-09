@@ -52,6 +52,11 @@ pub struct ModuleGlobals {
 }
 
 impl ModuleGlobals {
+    /// The arena every id of this kind is from.
+    pub(crate) fn arena(&self) -> u32 {
+        self.arena.next_id().arena()
+    }
+
     /// Adds a new imported global to this list.
     pub fn add_import(
         &mut self,

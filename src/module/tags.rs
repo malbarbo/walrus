@@ -97,6 +97,11 @@ pub struct ModuleTags {
 }
 
 impl ModuleTags {
+    /// The arena every id of this kind is from.
+    pub(crate) fn arena(&self) -> u32 {
+        self.arena.next_id().arena()
+    }
+
     /// Create a new empty tag arena.
     pub fn new() -> ModuleTags {
         ModuleTags::default()

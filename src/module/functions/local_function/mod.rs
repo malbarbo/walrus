@@ -34,6 +34,21 @@ pub struct LocalFunction {
 
     /// Original function binary range.
     pub original_range: Option<Range<usize>>,
+
+    /// The body encoded with every id its arena index, once packed; the IR
+    /// is then gone.
+    pub(crate) packed: Option<Box<Packed>>,
+}
+
+/// A finished body, encoded, and what emission asks of it.
+#[derive(Debug)]
+pub(crate) struct Packed {
+    /// The locals and the instructions, without the size.
+    pub body: Box<[u8]>,
+    pub size: u64,
+    /// Each `ref.func` target in the order the walk meets it.
+    pub ref_funcs: Box<[FunctionId]>,
+    pub data: Box<[DataId]>,
 }
 
 impl LocalFunction {
@@ -49,6 +64,7 @@ impl LocalFunction {
             builder,
             instruction_mapping: Vec::new(),
             original_range: None,
+            packed: None,
         }
     }
 
@@ -80,6 +96,7 @@ impl LocalFunction {
                 start: body.range().start - code_address_offset - (function_body_size_bit as usize),
                 end: body.range().end - code_address_offset,
             }),
+            packed: None,
         };
 
         let result: Vec<_> = module.types.get(ty).results().to_vec();
@@ -158,6 +175,9 @@ impl LocalFunction {
 
     /// Get the size of this function, in number of instructions.
     pub fn size(&self) -> u64 {
+        if let Some(p) = &self.packed {
+            return p.size;
+        }
         let mut v = SizeVisitor::default();
         dfs_in_order(&mut v, self, self.entry_block());
         return v.size;
@@ -186,6 +206,9 @@ impl LocalFunction {
     /// Collect the set of data segments that are used in this function via
     /// `memory.init` or `data.drop` instructions.
     pub fn used_data_segments(&self) -> IdHashSet<Data> {
+        if let Some(p) = &self.packed {
+            return p.data.iter().copied().collect();
+        }
         let mut visitor = DataSegmentsVisitor::default();
         dfs_in_order(&mut visitor, self, self.entry_block());
         return visitor.segments;
@@ -274,6 +297,48 @@ impl LocalFunction {
             used_set,
             local_map,
         )
+    }
+
+    /// Whether the body is packed.
+    pub fn is_packed(&self) -> bool {
+        self.packed.is_some()
+    }
+
+    /// The `ref.func` targets in walk order, repeats kept.
+    pub(crate) fn ref_funcs(&self) -> Vec<FunctionId> {
+        if let Some(p) = &self.packed {
+            return p.ref_funcs.to_vec();
+        }
+        struct V(Vec<FunctionId>);
+        impl<'a> Visitor<'a> for V {
+            fn visit_ref_func(&mut self, instr: &crate::ir::RefFunc) {
+                self.0.push(instr.func);
+            }
+        }
+        let mut v = V(Vec::new());
+        dfs_in_order(&mut v, self, self.entry_block());
+        v.0
+    }
+
+    /// The body encoded with every id its arena index.
+    pub(crate) fn pack(&self, module: &Module, identity: &IdsToIndices) -> Packed {
+        let (locals_types, _, local_indices) = self.emit_locals(module, identity);
+        let mut f = wasm_encoder::Function::new(locals_types);
+        self.emit_instructions(identity, &local_indices, &mut f, None);
+        let mut data: Vec<DataId> = self.used_data_segments().into_iter().collect();
+        data.sort_unstable();
+        Packed {
+            body: f.into_raw_body().into_boxed_slice(),
+            size: self.size(),
+            ref_funcs: self.ref_funcs().into_boxed_slice(),
+            data: data.into_boxed_slice(),
+        }
+    }
+
+    /// Replaces the IR with the packed body.
+    pub(crate) fn set_packed(&mut self, packed: Packed) {
+        self.builder = FunctionBuilder::without_entry(self.builder.ty);
+        self.packed = Some(Box::new(packed));
     }
 
     /// Emit this function's instruction sequence.

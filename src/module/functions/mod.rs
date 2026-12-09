@@ -157,6 +157,11 @@ pub struct ModuleFunctions {
 }
 
 impl ModuleFunctions {
+    /// The arena every id of this kind is from.
+    pub(crate) fn arena(&self) -> u32 {
+        self.arena.next_id().arena()
+    }
+
     /// Construct a new, empty set of functions for a module.
     pub fn new() -> ModuleFunctions {
         Default::default()
@@ -649,6 +654,54 @@ fn used_local_functions<'a>(cx: &mut EmitContext<'a>) -> Vec<(FunctionId, &'a Lo
     functions
 }
 
+/// Maps a packed body's arena indices to final ones.
+struct Remap<'a> {
+    dense: &'a crate::emit::Dense,
+    func: FunctionId,
+    name: Option<&'a str>,
+}
+
+impl Remap<'_> {
+    fn remap(&self, v: &[u32], i: u32, what: &str) -> u32 {
+        match v.get(i as usize) {
+            Some(&f) if f != u32::MAX => f,
+            _ => panic!(
+                "the packed body of {:?} ({}) names {what} {i}, which has no index",
+                self.func,
+                self.name.unwrap_or("unnamed"),
+            ),
+        }
+    }
+}
+
+impl wasm_encoder::reencode::Reencode for Remap<'_> {
+    type Error = std::convert::Infallible;
+    fn data_index(&mut self, i: u32) -> Result<u32, wasm_encoder::reencode::Error> {
+        Ok(self.remap(&self.dense.data, i, "data"))
+    }
+    fn element_index(&mut self, i: u32) -> Result<u32, wasm_encoder::reencode::Error> {
+        Ok(self.remap(&self.dense.elements, i, "element"))
+    }
+    fn function_index(&mut self, i: u32) -> Result<u32, wasm_encoder::reencode::Error> {
+        Ok(self.remap(&self.dense.funcs, i, "function"))
+    }
+    fn global_index(&mut self, i: u32) -> Result<u32, wasm_encoder::reencode::Error> {
+        Ok(self.remap(&self.dense.globals, i, "global"))
+    }
+    fn memory_index(&mut self, i: u32) -> Result<u32, wasm_encoder::reencode::Error> {
+        Ok(self.remap(&self.dense.memories, i, "memory"))
+    }
+    fn table_index(&mut self, i: u32) -> Result<u32, wasm_encoder::reencode::Error> {
+        Ok(self.remap(&self.dense.tables, i, "table"))
+    }
+    fn tag_index(&mut self, i: u32) -> Result<u32, wasm_encoder::reencode::Error> {
+        Ok(self.remap(&self.dense.tags, i, "tag"))
+    }
+    fn type_index(&mut self, i: u32) -> Result<u32, wasm_encoder::reencode::Error> {
+        Ok(self.remap(&self.dense.types, i, "type"))
+    }
+}
+
 fn collect_non_default_code_offsets(
     code_transform: &mut BTreeMap<InstrLocId, usize>,
     code_offset: usize,
@@ -672,6 +725,7 @@ impl Emit for ModuleFunctions {
 
         let mut wasm_code_section = wasm_encoder::CodeSection::new();
         let generate_map = cx.module.config.preserve_code_transform;
+        let dense = cx.indices.dense();
 
         // Functions can typically take awhile to serialize, so serialize
         // everything in parallel. Afterwards we'll actually place all the
@@ -680,6 +734,36 @@ impl Emit for ModuleFunctions {
             .map(|(id, func, _size)| {
                 log::debug!("emit function {:?} {:?}", id, cx.module.funcs.get(id).name);
                 let mut wasm = Vec::new();
+                if let Some(p) = &func.packed {
+                    let reader = wasmparser::BinaryReader::new_features(
+                        &p.body,
+                        0,
+                        wasmparser::WasmFeatures::all(),
+                    );
+                    let body = wasmparser::FunctionBody::new(reader);
+                    let mut remap = Remap {
+                        dense: &dense,
+                        func: id,
+                        name: cx.module.funcs.get(id).name.as_deref(),
+                    };
+                    use wasm_encoder::reencode::Reencode;
+                    let mut f = remap
+                        .new_function_with_parsed_locals(&body)
+                        .expect("a packed body's locals");
+                    let mut ops = body.get_operators_reader().expect("a packed body");
+                    while !ops.eof() {
+                        f.instruction(&remap.parse_instruction(&mut ops).expect("a packed body"));
+                    }
+                    f.encode(&mut wasm);
+                    return (
+                        wasm,
+                        f.byte_len(),
+                        id,
+                        Default::default(),
+                        Default::default(),
+                        None,
+                    );
+                }
                 let mut map = if generate_map { Some(Vec::new()) } else { None };
 
                 let (locals_types, used_locals, local_indices) =

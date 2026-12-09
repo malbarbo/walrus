@@ -330,6 +330,43 @@ impl Module {
         Ok(())
     }
 
+    /// Packs every local function's body that is not packed yet: see
+    /// [`Module::pack`].
+    pub fn pack_functions(&mut self) {
+        let ids: Vec<crate::FunctionId> = self
+            .funcs
+            .iter_local()
+            .filter(|(_, l)| !l.is_packed())
+            .map(|(id, _)| id)
+            .collect();
+        self.pack(&ids);
+    }
+
+    /// Packs the bodies of `ids`, local functions each, that are not packed
+    /// yet: each is encoded with every id its arena index, and its IR is
+    /// dropped; emission re-encodes it with the final indices. Nothing may
+    /// walk a packed body's IR afterwards, and the name section names none
+    /// of its locals, nor does the code transform map its instructions.
+    ///
+    /// Panics if a body names an id of another module.
+    pub fn pack(&mut self, ids: &[crate::FunctionId]) {
+        #[cfg(feature = "parallel")]
+        use rayon::prelude::*;
+        let identity = crate::emit::IdsToIndices::identity(self);
+        for chunk in ids.chunks(4096) {
+            let this = &*self;
+            let packed: Vec<_> = maybe_parallel!(chunk.(iter | par_iter))
+                .filter_map(|&id| match &this.funcs.get(id).kind {
+                    FunctionKind::Local(l) if !l.is_packed() => Some((id, l.pack(this, &identity))),
+                    _ => None,
+                })
+                .collect();
+            for (id, p) in packed {
+                self.funcs.get_mut(id).kind.unwrap_local_mut().set_packed(p);
+            }
+        }
+    }
+
     /// Ensure every function referenced by `ref.func` (in code, global
     /// initializers, or element segment expressions) is "declared" per the wasm
     /// spec — either exported or present in at least one element segment.
@@ -337,25 +374,13 @@ impl Module {
     /// If any referenced function lacks a declaration, a synthetic `Declared`
     /// element segment is appended.
     fn ensure_func_declarations(&mut self) {
-        use crate::ir::dfs_in_order;
         use crate::map::IdHashSet;
 
         // 1. Collect all functions referenced by ref.func in code.
         let mut ref_funcs: IdHashSet<crate::Function> = IdHashSet::default();
         for func in self.funcs.iter() {
             if let FunctionKind::Local(local) = &func.kind {
-                struct RefFuncVisitor<'a> {
-                    set: &'a mut IdHashSet<crate::Function>,
-                }
-                impl<'instr> crate::ir::Visitor<'instr> for RefFuncVisitor<'_> {
-                    fn visit_ref_func(&mut self, instr: &crate::ir::RefFunc) {
-                        self.set.insert(instr.func);
-                    }
-                }
-                let mut visitor = RefFuncVisitor {
-                    set: &mut ref_funcs,
-                };
-                dfs_in_order(&mut visitor, local, local.entry_block());
+                ref_funcs.extend(local.ref_funcs());
             }
         }
 

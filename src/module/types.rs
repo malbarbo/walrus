@@ -28,6 +28,11 @@ pub struct ModuleTypes {
 }
 
 impl ModuleTypes {
+    /// The arena every id of this kind is from.
+    pub(crate) fn arena(&self) -> u32 {
+        self.arena.next_id().arena()
+    }
+
     /// Get a type associated with an ID
     pub fn get(&self, id: TypeId) -> &Type {
         &self.arena[id]

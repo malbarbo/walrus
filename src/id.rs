@@ -75,6 +75,12 @@ impl<T> Id<T> {
     pub fn index(&self) -> usize {
         self.idx as usize
     }
+
+    /// The arena this id is from.
+    #[inline]
+    pub(crate) fn arena(&self) -> u32 {
+        self.arena_id
+    }
 }
 
 /// The `id_arena::ArenaBehavior` whose ids are `Id`.

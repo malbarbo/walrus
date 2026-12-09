@@ -46,6 +46,9 @@ pub struct IdsToIndices {
     data: IdHashMap<Data, u32>,
     tags: IdHashMap<Tag, u32>,
     pub(crate) locals: IdHashMap<Function, IdHashMap<Local, u32>>,
+    /// When set, every id is its arena index, and must be from these arenas:
+    /// what a packed body is written with.
+    pub(crate) identity: Option<Arenas>,
 }
 
 macro_rules! define_get_index {
@@ -57,6 +60,16 @@ macro_rules! define_get_index {
                 /// Get the index for the given identifier.
                 #[inline]
                 pub fn $get_name(&self, id: $id_ty) -> u32 {
+                    if let Some(arenas) = &self.identity {
+                        assert_eq!(
+                            id.arena(),
+                            arenas.$member,
+                            "{}: {:?} is not of this module",
+                            stringify!($get_name),
+                            id,
+                        );
+                        return id.index() as u32;
+                    }
                     self.$member.get(&id).cloned().unwrap_or_else(|| panic!(
                         "{}: Should never try and get the index for an identifier that has not already had \
                          its index set. This means that either we are attempting to get the index of \
@@ -108,5 +121,71 @@ impl IdsToIndices {
     /// Sets the data index to the specified value
     pub(crate) fn set_data_index(&mut self, id: DataId, idx: u32) {
         self.data.insert(id, idx);
+    }
+}
+
+/// The arena of each kind a body names.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Arenas {
+    pub tables: u32,
+    pub types: u32,
+    pub funcs: u32,
+    pub globals: u32,
+    pub memories: u32,
+    pub elements: u32,
+    pub data: u32,
+    pub tags: u32,
+}
+
+/// Arena index to final index, for each kind a packed body names.
+pub(crate) struct Dense {
+    pub tables: Vec<u32>,
+    pub types: Vec<u32>,
+    pub funcs: Vec<u32>,
+    pub globals: Vec<u32>,
+    pub memories: Vec<u32>,
+    pub elements: Vec<u32>,
+    pub data: Vec<u32>,
+    pub tags: Vec<u32>,
+}
+
+fn dense<T>(map: &IdHashMap<T, u32>) -> Vec<u32> {
+    let n = map.keys().map(|id| id.index() + 1).max().unwrap_or(0);
+    let mut v = vec![u32::MAX; n];
+    for (id, i) in map {
+        v[id.index()] = *i;
+    }
+    v
+}
+
+impl IdsToIndices {
+    /// The identity over `module`'s arenas: every id its arena index.
+    pub(crate) fn identity(module: &crate::Module) -> IdsToIndices {
+        IdsToIndices {
+            identity: Some(Arenas {
+                tables: module.tables.arena(),
+                types: module.types.arena(),
+                funcs: module.funcs.arena(),
+                globals: module.globals.arena(),
+                memories: module.memories.arena(),
+                elements: module.elements.arena(),
+                data: module.data.arena(),
+                tags: module.tags.arena(),
+            }),
+            ..Default::default()
+        }
+    }
+
+    pub(crate) fn dense(&self) -> Dense {
+        Dense {
+            tables: dense(&self.tables),
+            types: dense(&self.types),
+            funcs: dense(&self.funcs),
+            globals: dense(&self.globals),
+            memories: dense(&self.memories),
+            elements: dense(&self.elements),
+            data: dense(&self.data),
+            tags: dense(&self.tags),
+        }
     }
 }

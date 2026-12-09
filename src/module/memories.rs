@@ -60,6 +60,11 @@ pub struct ModuleMemories {
 }
 
 impl ModuleMemories {
+    /// The arena every id of this kind is from.
+    pub(crate) fn arena(&self) -> u32 {
+        self.arena.next_id().arena()
+    }
+
     /// Add an imported memory
     pub fn add_import(
         &mut self,
