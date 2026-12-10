@@ -7,7 +7,7 @@
 (; CHECK-ALL:
   (module
     (type (;0;) (func (param externref)))
-    (import "x" "y" (func (;0;) (type 0)))
+    (import "x" "y" (func (;0;) (type 0) (param externref)))
     (export "a" (func 1))
     (func (;1;) (type 0) (param externref)
       local.get 0

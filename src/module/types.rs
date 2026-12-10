@@ -520,8 +520,11 @@ impl Module {
 
                     let comp =
                         parse_composite_type(&sub_type.composite_type, ids, rec_group_start)?;
-                    let supertype =
-                        resolve_supertype(sub_type.supertype_idx, ids, rec_group_start)?;
+                    let supertype = resolve_supertype(
+                        sub_type.supertype_idxs.first().copied(),
+                        ids,
+                        rec_group_start,
+                    )?;
                     let real_type =
                         Type::new_composite(placeholder_id, comp, sub_type.is_final, supertype);
 
@@ -558,8 +561,11 @@ impl Module {
                     for (sub_type, &type_id) in sub_types.iter().zip(type_ids.iter()) {
                         let comp =
                             parse_composite_type(&sub_type.composite_type, ids, rec_group_start)?;
-                        let supertype =
-                            resolve_supertype(sub_type.supertype_idx, ids, rec_group_start)?;
+                        let supertype = resolve_supertype(
+                            sub_type.supertype_idxs.first().copied(),
+                            ids,
+                            rec_group_start,
+                        )?;
                         let real_type =
                             Type::new_composite(type_id, comp, sub_type.is_final, supertype);
                         self.types.arena.replace_and_register(type_id, real_type);
@@ -752,7 +758,11 @@ fn walrus_type_to_encoder_subtype(
     let composite_type = walrus_composite_to_encoder(ty.kind(), indices);
     wasm_encoder::SubType {
         is_final: ty.is_final,
-        supertype_idx: ty.supertype.map(|id| indices.get_type_index(id)),
+        supertype_idxs: ty
+            .supertype
+            .map(|id| indices.get_type_index(id))
+            .into_iter()
+            .collect(),
         composite_type: wasm_encoder::CompositeType {
             inner: composite_type,
             shared: false,

@@ -57,7 +57,7 @@ fn first_element_segment_kind(wasm: &[u8]) -> Option<u8> {
             wasmparser::Chunk::Parsed { consumed, payload } => {
                 if let wasmparser::Payload::ElementSection(reader) = &payload {
                     let range = reader.range();
-                    let bytes = &wasm[range.start..range.end];
+                    let bytes = &wasm[range.start as usize..range.end as usize];
                     let (_count, n) = leb128_u32(bytes);
                     return Some(bytes[n]);
                 }

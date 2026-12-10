@@ -8,7 +8,7 @@
 (; CHECK-ALL:
   (module
     (type (;0;) (func (result i32)))
-    (import "env" "f" (func (;0;) (type 0)))
+    (import "env" "f" (func (;0;) (type 0) (result i32)))
     (export "g" (func $g))
     (func $g (;1;) (type 0) (result i32)
       call 0

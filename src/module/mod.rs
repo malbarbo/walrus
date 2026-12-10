@@ -229,9 +229,11 @@ impl Module {
                     validator.data_count_section(count, &range)?;
                     ret.reserve_data(count, &mut indices);
                 }
-                Payload::CodeSectionStart { range, .. } => {
-                    validator.code_section_start(&range)?;
-                    ret.funcs.code_section_offset = range.start;
+                Payload::CodeSectionStart {
+                    unchecked_range, ..
+                } => {
+                    validator.code_section_start(&unchecked_range)?;
+                    ret.funcs.code_section_offset = unchecked_range.start as usize;
                 }
                 Payload::CodeSectionEntry(body) => {
                     let validator = validator
@@ -680,6 +682,10 @@ impl Module {
                 wasmparser::Name::Unknown { ty, .. } => warn!("unknown name subsection {}", ty),
                 wasmparser::Name::Label(_) => warn!("labels name subsection ignored"),
                 wasmparser::Name::Field(_) => warn!("fields name subsection ignored"),
+                wasmparser::Name::Parameter(_) => warn!("parameters name subsection ignored"),
+                wasmparser::Name::TagParameter(_) => {
+                    warn!("tag parameters name subsection ignored")
+                }
             }
         }
         Ok(())

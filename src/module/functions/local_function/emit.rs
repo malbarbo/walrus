@@ -963,7 +963,7 @@ impl<'instr> Visitor<'instr> for Emit<'_, 'instr> {
                 }
             }
 
-            AtomicFence(_) => Instruction::AtomicFence,
+            AtomicFence(_) => Instruction::AtomicFence(wasm_encoder::Ordering::SeqCst),
 
             TableGet(e) => Instruction::TableGet(self.indices.get_table_index(e.table)),
             TableSet(e) => Instruction::TableSet(self.indices.get_table_index(e.table)),
@@ -1202,7 +1202,8 @@ impl Emit<'_, '_> {
         wasm_encoder::MemArg {
             offset,
             align: align_exponent,
-            memory_index,
+            target: wasm_encoder::MemArgTarget::Memory(memory_index),
+            ordering: None,
         }
     }
 }

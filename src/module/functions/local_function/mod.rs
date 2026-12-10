@@ -84,7 +84,9 @@ impl LocalFunction {
         mut validator: FuncValidator<ValidatorResources>,
     ) -> Result<LocalFunction> {
         let code_address_offset = module.funcs.code_section_offset;
-        let function_body_size = body.range().end - body.range().start;
+        // wasmparser counts offsets in `u64`; walrus keeps them in `usize`.
+        let body_range = body.range().start as usize..body.range().end as usize;
+        let function_body_size = body_range.end - body_range.start;
         let function_body_size_bit =
             (std::mem::size_of::<usize>() as u32 * 8 - function_body_size.leading_zeros() - 1) / 7
                 + 1;
@@ -93,8 +95,8 @@ impl LocalFunction {
             args,
             instruction_mapping: Vec::new(),
             original_range: Some(Range::<usize> {
-                start: body.range().start - code_address_offset - (function_body_size_bit as usize),
-                end: body.range().end - code_address_offset,
+                start: body_range.start - code_address_offset - (function_body_size_bit as usize),
+                end: body_range.end - code_address_offset,
             }),
             packed: None,
         };
@@ -114,14 +116,15 @@ impl LocalFunction {
         ctx.func.builder.entry = Some(entry);
         let mut ops_reader = body.get_operators_reader()?;
         while !ops_reader.eof() {
-            let pos = ops_reader.original_position();
+            let offset = ops_reader.original_position();
+            let pos = offset as usize;
             let inst: Operator = ops_reader.read()?;
             let loc = if let Some(ref on_instr_pos) = on_instr_pos {
                 on_instr_pos(&pos)
             } else {
                 InstrLocId::new(pos as u32)
             };
-            validator.op(pos, &inst)?;
+            validator.op(offset, &inst)?;
             append_instruction(&mut ctx, inst, loc);
             instruction_mapping.insert(pos - code_address_offset, loc);
         }
@@ -420,8 +423,15 @@ fn append_instruction(ctx: &mut ValidationContext, inst: Operator, loc: InstrLoc
     };
 
     let mem_arg = |ctx: &mut ValidationContext, arg: &wasmparser::MemArg| -> (MemoryId, MemArg) {
+        let wasmparser::MemArgTarget::Memory(memory) = arg.target else {
+            panic!("a memory access on a GC array (multibyte array access) is not supported")
+        };
+        assert!(
+            arg.ordering.is_none(),
+            "an atomic's ordering immediate (acquire-release atomics) is not supported"
+        );
         (
-            ctx.indices.get_memory(arg.memory).unwrap(),
+            ctx.indices.get_memory(memory).unwrap(),
             MemArg {
                 align: 1 << (arg.align as i32),
                 offset: arg.offset,
@@ -847,7 +857,7 @@ fn append_instruction(ctx: &mut ValidationContext, inst: Operator, loc: InstrLoc
         Operator::I64Store16 { memarg } => store(ctx, memarg, StoreKind::I64_16 { atomic: false }),
         Operator::I64Store32 { memarg } => store(ctx, memarg, StoreKind::I64_32 { atomic: false }),
 
-        Operator::AtomicFence => ctx.alloc_instr(AtomicFence {}, loc),
+        Operator::AtomicFence { .. } => ctx.alloc_instr(AtomicFence {}, loc),
 
         Operator::I32AtomicLoad { memarg } => load(ctx, memarg, LoadKind::I32 { atomic: true }),
         Operator::I64AtomicLoad { memarg } => load(ctx, memarg, LoadKind::I64 { atomic: true }),

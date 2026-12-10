@@ -13,7 +13,7 @@
   (module
     (type (;0;) (func (result i32)))
     (type (;1;) (func (param i32) (result i32)))
-    (import "env" "blackbox" (func $blackbox (;0;) (type 1)))
+    (import "env" "blackbox" (func $blackbox (;0;) (type 1) (param i32) (result i32)))
     (export "$f" (func 1))
     (func (;1;) (type 0) (result i32)
       i32.const 1

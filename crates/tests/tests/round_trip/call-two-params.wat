@@ -13,7 +13,7 @@
   (module
     (type (;0;) (func))
     (type (;1;) (func (param i32 f32)))
-    (import "spectest" "print_i32_f32" (func $print_i32_f32 (;0;) (type 1)))
+    (import "spectest" "print_i32_f32" (func $print_i32_f32 (;0;) (type 1) (param i32 f32)))
     (export "print32" (func 1))
     (func (;1;) (type 0)
       i32.const 1

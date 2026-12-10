@@ -11,7 +11,7 @@
 (; CHECK-ALL:
   (module
     (type (;0;) (func (param i32) (result i32)))
-    (import "env" "f" (func (;0;) (type 0)))
+    (import "env" "f" (func (;0;) (type 0) (param i32) (result i32)))
     (export "g" (func $g))
     (func $g (;1;) (type 0) (param i32) (result i32)
       local.get 0

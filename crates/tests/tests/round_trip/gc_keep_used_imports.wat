@@ -7,5 +7,5 @@
 
 ;; CHECK: (module
 ;; NEXT: (type (;0;) (func (result i32)))
-;; NEXT: (import "env" "used" (func $used (;0;) (type 0)))
+;; NEXT: (import "env" "used" (func $used (;0;) (type 0) (result i32)))
 ;; NEXT: (export "used" (func $used))

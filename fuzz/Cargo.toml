@@ -9,9 +9,9 @@ edition = "2018"
 cargo-fuzz = true
 
 [dependencies]
-wasm-smith = "0.245.0"
+wasm-smith = "0.263"
 arbitrary = "1.0"
-wasmparser = "0.245.0"
+wasmparser = "0.263"
 
 [dependencies.walrus]
 path = ".."
