@@ -184,6 +184,11 @@ impl ModuleConfig {
             features.insert(WasmFeatures::WIDE_ARITHMETIC);
             // Enable the memory control proposal (`memory.discard`).
             features.insert(WasmFeatures::MEMORY_CONTROL);
+            // Enable the shared-everything-threads proposal, the atomic
+            // accesses of GC structs and arrays, and the acquire-release
+            // atomics proposal, which gives a fence its order.
+            features.insert(WasmFeatures::SHARED_EVERYTHING_THREADS);
+            features.insert(WasmFeatures::ACQUIRE_RELEASE_ATOMICS);
         }
 
         features

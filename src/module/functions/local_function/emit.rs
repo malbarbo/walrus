@@ -963,7 +963,7 @@ impl<'instr> Visitor<'instr> for Emit<'_, 'instr> {
                 }
             }
 
-            AtomicFence(_) => Instruction::AtomicFence(wasm_encoder::Ordering::SeqCst),
+            AtomicFence(e) => Instruction::AtomicFence(ordering(e.ordering)),
 
             TableGet(e) => Instruction::TableGet(self.indices.get_table_index(e.table)),
             TableSet(e) => Instruction::TableSet(self.indices.get_table_index(e.table)),
@@ -1130,6 +1130,68 @@ impl<'instr> Visitor<'instr> for Emit<'_, 'instr> {
                 struct_type_index: self.indices.get_type_index(e.ty),
                 field_index: e.field,
             },
+            StructAtomicGet(e) => Instruction::StructAtomicGet {
+                ordering: ordering(e.ordering),
+                struct_type_index: self.indices.get_type_index(e.ty),
+                field_index: e.field,
+            },
+            StructAtomicGetS(e) => Instruction::StructAtomicGetS {
+                ordering: ordering(e.ordering),
+                struct_type_index: self.indices.get_type_index(e.ty),
+                field_index: e.field,
+            },
+            StructAtomicGetU(e) => Instruction::StructAtomicGetU {
+                ordering: ordering(e.ordering),
+                struct_type_index: self.indices.get_type_index(e.ty),
+                field_index: e.field,
+            },
+            StructAtomicSet(e) => Instruction::StructAtomicSet {
+                ordering: ordering(e.ordering),
+                struct_type_index: self.indices.get_type_index(e.ty),
+                field_index: e.field,
+            },
+            StructAtomicRmw(e) => {
+                let ordering = ordering(e.ordering);
+                let struct_type_index = self.indices.get_type_index(e.ty);
+                let field_index = e.field;
+                match e.op {
+                    AtomicOp::Add => Instruction::StructAtomicRmwAdd {
+                        ordering,
+                        struct_type_index,
+                        field_index,
+                    },
+                    AtomicOp::Sub => Instruction::StructAtomicRmwSub {
+                        ordering,
+                        struct_type_index,
+                        field_index,
+                    },
+                    AtomicOp::And => Instruction::StructAtomicRmwAnd {
+                        ordering,
+                        struct_type_index,
+                        field_index,
+                    },
+                    AtomicOp::Or => Instruction::StructAtomicRmwOr {
+                        ordering,
+                        struct_type_index,
+                        field_index,
+                    },
+                    AtomicOp::Xor => Instruction::StructAtomicRmwXor {
+                        ordering,
+                        struct_type_index,
+                        field_index,
+                    },
+                    AtomicOp::Xchg => Instruction::StructAtomicRmwXchg {
+                        ordering,
+                        struct_type_index,
+                        field_index,
+                    },
+                }
+            }
+            StructAtomicCmpxchg(e) => Instruction::StructAtomicRmwCmpxchg {
+                ordering: ordering(e.ordering),
+                struct_type_index: self.indices.get_type_index(e.ty),
+                field_index: e.field,
+            },
             ArrayNew(e) => Instruction::ArrayNew(self.indices.get_type_index(e.ty)),
             ArrayNewDefault(e) => Instruction::ArrayNewDefault(self.indices.get_type_index(e.ty)),
             ArrayNewFixed(e) => Instruction::ArrayNewFixed {
@@ -1148,6 +1210,56 @@ impl<'instr> Visitor<'instr> for Emit<'_, 'instr> {
             ArrayGetS(e) => Instruction::ArrayGetS(self.indices.get_type_index(e.ty)),
             ArrayGetU(e) => Instruction::ArrayGetU(self.indices.get_type_index(e.ty)),
             ArraySet(e) => Instruction::ArraySet(self.indices.get_type_index(e.ty)),
+            ArrayAtomicGet(e) => Instruction::ArrayAtomicGet {
+                ordering: ordering(e.ordering),
+                array_type_index: self.indices.get_type_index(e.ty),
+            },
+            ArrayAtomicGetS(e) => Instruction::ArrayAtomicGetS {
+                ordering: ordering(e.ordering),
+                array_type_index: self.indices.get_type_index(e.ty),
+            },
+            ArrayAtomicGetU(e) => Instruction::ArrayAtomicGetU {
+                ordering: ordering(e.ordering),
+                array_type_index: self.indices.get_type_index(e.ty),
+            },
+            ArrayAtomicSet(e) => Instruction::ArrayAtomicSet {
+                ordering: ordering(e.ordering),
+                array_type_index: self.indices.get_type_index(e.ty),
+            },
+            ArrayAtomicRmw(e) => {
+                let ordering = ordering(e.ordering);
+                let array_type_index = self.indices.get_type_index(e.ty);
+                match e.op {
+                    AtomicOp::Add => Instruction::ArrayAtomicRmwAdd {
+                        ordering,
+                        array_type_index,
+                    },
+                    AtomicOp::Sub => Instruction::ArrayAtomicRmwSub {
+                        ordering,
+                        array_type_index,
+                    },
+                    AtomicOp::And => Instruction::ArrayAtomicRmwAnd {
+                        ordering,
+                        array_type_index,
+                    },
+                    AtomicOp::Or => Instruction::ArrayAtomicRmwOr {
+                        ordering,
+                        array_type_index,
+                    },
+                    AtomicOp::Xor => Instruction::ArrayAtomicRmwXor {
+                        ordering,
+                        array_type_index,
+                    },
+                    AtomicOp::Xchg => Instruction::ArrayAtomicRmwXchg {
+                        ordering,
+                        array_type_index,
+                    },
+                }
+            }
+            ArrayAtomicCmpxchg(e) => Instruction::ArrayAtomicRmwCmpxchg {
+                ordering: ordering(e.ordering),
+                array_type_index: self.indices.get_type_index(e.ty),
+            },
             ArrayLen(_) => Instruction::ArrayLen,
             ArrayFill(e) => Instruction::ArrayFill(self.indices.get_type_index(e.ty)),
             ArrayCopy(e) => Instruction::ArrayCopy {
@@ -1205,5 +1317,13 @@ impl Emit<'_, '_> {
             target: wasm_encoder::MemArgTarget::Memory(memory_index),
             ordering: None,
         }
+    }
+}
+
+/// wasm-encoder's memory order for the IR's.
+fn ordering(ordering: AtomicOrdering) -> wasm_encoder::Ordering {
+    match ordering {
+        AtomicOrdering::SeqCst => wasm_encoder::Ordering::SeqCst,
+        AtomicOrdering::AcqRel => wasm_encoder::Ordering::AcqRel,
     }
 }

@@ -521,7 +521,11 @@ pub enum Instr {
     },
 
     /// The `atomic.fence` instruction
-    AtomicFence {},
+    AtomicFence {
+        /// The fence's memory order.
+        #[walrus(skip_visit)]
+        ordering: AtomicOrdering,
+    },
 
     /// `table.get`
     TableGet {
@@ -757,6 +761,83 @@ pub enum Instr {
         field: u32,
     },
 
+    /// `struct.atomic.get` - `struct.get`, atomic, of an unpacked field
+    StructAtomicGet {
+        /// The struct type.
+        ty: TypeId,
+        /// The field index within the struct.
+        #[walrus(skip_visit)]
+        field: u32,
+        /// The access's memory order.
+        #[walrus(skip_visit)]
+        ordering: AtomicOrdering,
+    },
+
+    /// `struct.atomic.get_s` - `struct.get_s`, atomic, of a packed field
+    StructAtomicGetS {
+        /// The struct type.
+        ty: TypeId,
+        /// The field index within the struct.
+        #[walrus(skip_visit)]
+        field: u32,
+        /// The access's memory order.
+        #[walrus(skip_visit)]
+        ordering: AtomicOrdering,
+    },
+
+    /// `struct.atomic.get_u` - `struct.get_u`, atomic, of a packed field
+    StructAtomicGetU {
+        /// The struct type.
+        ty: TypeId,
+        /// The field index within the struct.
+        #[walrus(skip_visit)]
+        field: u32,
+        /// The access's memory order.
+        #[walrus(skip_visit)]
+        ordering: AtomicOrdering,
+    },
+
+    /// `struct.atomic.set` - `struct.set`, atomic
+    StructAtomicSet {
+        /// The struct type.
+        ty: TypeId,
+        /// The field index within the struct.
+        #[walrus(skip_visit)]
+        field: u32,
+        /// The access's memory order.
+        #[walrus(skip_visit)]
+        ordering: AtomicOrdering,
+    },
+
+    /// `struct.atomic.rmw.*` - an atomic read-modify-write of a field,
+    /// pushing the value it read
+    StructAtomicRmw {
+        /// The struct type.
+        ty: TypeId,
+        /// The field index within the struct.
+        #[walrus(skip_visit)]
+        field: u32,
+        /// The access's memory order.
+        #[walrus(skip_visit)]
+        ordering: AtomicOrdering,
+        /// The read-modify-write operation.
+        #[walrus(skip_visit)]
+        op: AtomicOp,
+    },
+
+    /// `struct.atomic.rmw.cmpxchg` - an atomic compare-and-exchange of a
+    /// field, pushing the value it read
+    StructAtomicCmpxchg {
+        /// The struct type.
+        ty: TypeId,
+        /// The field index within the struct.
+        #[walrus(skip_visit)]
+        field: u32,
+        /// The access's memory order.
+        #[walrus(skip_visit)]
+        ordering: AtomicOrdering,
+    },
+
     // ----- GC array instructions -----
     /// `array.new` - create a new array filled with a value
     ///
@@ -838,6 +919,65 @@ pub enum Instr {
     ArraySet {
         /// The array type.
         ty: TypeId,
+    },
+
+    /// `array.atomic.get` - `array.get`, atomic, of an unpacked element
+    ArrayAtomicGet {
+        /// The array type.
+        ty: TypeId,
+        /// The access's memory order.
+        #[walrus(skip_visit)]
+        ordering: AtomicOrdering,
+    },
+
+    /// `array.atomic.get_s` - `array.get_s`, atomic, of a packed element
+    ArrayAtomicGetS {
+        /// The array type.
+        ty: TypeId,
+        /// The access's memory order.
+        #[walrus(skip_visit)]
+        ordering: AtomicOrdering,
+    },
+
+    /// `array.atomic.get_u` - `array.get_u`, atomic, of a packed element
+    ArrayAtomicGetU {
+        /// The array type.
+        ty: TypeId,
+        /// The access's memory order.
+        #[walrus(skip_visit)]
+        ordering: AtomicOrdering,
+    },
+
+    /// `array.atomic.set` - `array.set`, atomic
+    ArrayAtomicSet {
+        /// The array type.
+        ty: TypeId,
+        /// The access's memory order.
+        #[walrus(skip_visit)]
+        ordering: AtomicOrdering,
+    },
+
+    /// `array.atomic.rmw.*` - an atomic read-modify-write of an element,
+    /// pushing the value it read
+    ArrayAtomicRmw {
+        /// The array type.
+        ty: TypeId,
+        /// The access's memory order.
+        #[walrus(skip_visit)]
+        ordering: AtomicOrdering,
+        /// The read-modify-write operation.
+        #[walrus(skip_visit)]
+        op: AtomicOp,
+    },
+
+    /// `array.atomic.rmw.cmpxchg` - an atomic compare-and-exchange of an
+    /// element, pushing the value it read
+    ArrayAtomicCmpxchg {
+        /// The array type.
+        ty: TypeId,
+        /// The access's memory order.
+        #[walrus(skip_visit)]
+        ordering: AtomicOrdering,
     },
 
     /// `array.len` - get the length of an array
@@ -1687,6 +1827,18 @@ pub enum AtomicOp {
     Xchg,
 }
 
+/// The memory order of an atomic GC access or of a fence, from the
+/// shared-everything-threads proposal. A memory access's order is always
+/// sequentially consistent, and walrus does not read the immediate there.
+#[derive(Debug, Copy, Clone, PartialEq, Eq)]
+pub enum AtomicOrdering {
+    /// Sequentially consistent: every thread sees every such access in one
+    /// order.
+    SeqCst,
+    /// Acquire for a read, release for a write, both for a read-modify-write.
+    AcqRel,
+}
+
 /// The different kinds of atomic rmw operations
 #[derive(Debug, Copy, Clone)]
 #[allow(missing_docs)]
@@ -1803,6 +1955,12 @@ impl Instr {
             | Instr::StructGetS(..)
             | Instr::StructGetU(..)
             | Instr::StructSet(..)
+            | Instr::StructAtomicGet(..)
+            | Instr::StructAtomicGetS(..)
+            | Instr::StructAtomicGetU(..)
+            | Instr::StructAtomicSet(..)
+            | Instr::StructAtomicRmw(..)
+            | Instr::StructAtomicCmpxchg(..)
             | Instr::ArrayNew(..)
             | Instr::ArrayNewDefault(..)
             | Instr::ArrayNewFixed(..)
@@ -1812,6 +1970,12 @@ impl Instr {
             | Instr::ArrayGetS(..)
             | Instr::ArrayGetU(..)
             | Instr::ArraySet(..)
+            | Instr::ArrayAtomicGet(..)
+            | Instr::ArrayAtomicGetS(..)
+            | Instr::ArrayAtomicGetU(..)
+            | Instr::ArrayAtomicSet(..)
+            | Instr::ArrayAtomicRmw(..)
+            | Instr::ArrayAtomicCmpxchg(..)
             | Instr::ArrayLen(..)
             | Instr::ArrayFill(..)
             | Instr::ArrayCopy(..)

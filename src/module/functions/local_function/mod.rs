@@ -857,7 +857,12 @@ fn append_instruction(ctx: &mut ValidationContext, inst: Operator, loc: InstrLoc
         Operator::I64Store16 { memarg } => store(ctx, memarg, StoreKind::I64_16 { atomic: false }),
         Operator::I64Store32 { memarg } => store(ctx, memarg, StoreKind::I64_32 { atomic: false }),
 
-        Operator::AtomicFence { .. } => ctx.alloc_instr(AtomicFence {}, loc),
+        Operator::AtomicFence { ordering } => ctx.alloc_instr(
+            AtomicFence {
+                ordering: atomic_ordering(ordering),
+            },
+            loc,
+        ),
 
         Operator::I32AtomicLoad { memarg } => load(ctx, memarg, LoadKind::I32 { atomic: true }),
         Operator::I64AtomicLoad { memarg } => load(ctx, memarg, LoadKind::I64 { atomic: true }),
@@ -1308,6 +1313,177 @@ fn append_instruction(ctx: &mut ValidationContext, inst: Operator, loc: InstrLoc
                 loc,
             );
         }
+        Operator::StructAtomicGet {
+            ordering,
+            struct_type_index,
+            field_index,
+        } => {
+            let ty = ctx.indices.get_type(struct_type_index).unwrap();
+            ctx.alloc_instr(
+                StructAtomicGet {
+                    ty,
+                    field: field_index,
+                    ordering: atomic_ordering(ordering),
+                },
+                loc,
+            );
+        }
+        Operator::StructAtomicGetS {
+            ordering,
+            struct_type_index,
+            field_index,
+        } => {
+            let ty = ctx.indices.get_type(struct_type_index).unwrap();
+            ctx.alloc_instr(
+                StructAtomicGetS {
+                    ty,
+                    field: field_index,
+                    ordering: atomic_ordering(ordering),
+                },
+                loc,
+            );
+        }
+        Operator::StructAtomicGetU {
+            ordering,
+            struct_type_index,
+            field_index,
+        } => {
+            let ty = ctx.indices.get_type(struct_type_index).unwrap();
+            ctx.alloc_instr(
+                StructAtomicGetU {
+                    ty,
+                    field: field_index,
+                    ordering: atomic_ordering(ordering),
+                },
+                loc,
+            );
+        }
+        Operator::StructAtomicSet {
+            ordering,
+            struct_type_index,
+            field_index,
+        } => {
+            let ty = ctx.indices.get_type(struct_type_index).unwrap();
+            ctx.alloc_instr(
+                StructAtomicSet {
+                    ty,
+                    field: field_index,
+                    ordering: atomic_ordering(ordering),
+                },
+                loc,
+            );
+        }
+        Operator::StructAtomicRmwAdd {
+            ordering,
+            struct_type_index,
+            field_index,
+        } => {
+            let ty = ctx.indices.get_type(struct_type_index).unwrap();
+            ctx.alloc_instr(
+                StructAtomicRmw {
+                    ty,
+                    field: field_index,
+                    ordering: atomic_ordering(ordering),
+                    op: AtomicOp::Add,
+                },
+                loc,
+            );
+        }
+        Operator::StructAtomicRmwSub {
+            ordering,
+            struct_type_index,
+            field_index,
+        } => {
+            let ty = ctx.indices.get_type(struct_type_index).unwrap();
+            ctx.alloc_instr(
+                StructAtomicRmw {
+                    ty,
+                    field: field_index,
+                    ordering: atomic_ordering(ordering),
+                    op: AtomicOp::Sub,
+                },
+                loc,
+            );
+        }
+        Operator::StructAtomicRmwAnd {
+            ordering,
+            struct_type_index,
+            field_index,
+        } => {
+            let ty = ctx.indices.get_type(struct_type_index).unwrap();
+            ctx.alloc_instr(
+                StructAtomicRmw {
+                    ty,
+                    field: field_index,
+                    ordering: atomic_ordering(ordering),
+                    op: AtomicOp::And,
+                },
+                loc,
+            );
+        }
+        Operator::StructAtomicRmwOr {
+            ordering,
+            struct_type_index,
+            field_index,
+        } => {
+            let ty = ctx.indices.get_type(struct_type_index).unwrap();
+            ctx.alloc_instr(
+                StructAtomicRmw {
+                    ty,
+                    field: field_index,
+                    ordering: atomic_ordering(ordering),
+                    op: AtomicOp::Or,
+                },
+                loc,
+            );
+        }
+        Operator::StructAtomicRmwXor {
+            ordering,
+            struct_type_index,
+            field_index,
+        } => {
+            let ty = ctx.indices.get_type(struct_type_index).unwrap();
+            ctx.alloc_instr(
+                StructAtomicRmw {
+                    ty,
+                    field: field_index,
+                    ordering: atomic_ordering(ordering),
+                    op: AtomicOp::Xor,
+                },
+                loc,
+            );
+        }
+        Operator::StructAtomicRmwXchg {
+            ordering,
+            struct_type_index,
+            field_index,
+        } => {
+            let ty = ctx.indices.get_type(struct_type_index).unwrap();
+            ctx.alloc_instr(
+                StructAtomicRmw {
+                    ty,
+                    field: field_index,
+                    ordering: atomic_ordering(ordering),
+                    op: AtomicOp::Xchg,
+                },
+                loc,
+            );
+        }
+        Operator::StructAtomicRmwCmpxchg {
+            ordering,
+            struct_type_index,
+            field_index,
+        } => {
+            let ty = ctx.indices.get_type(struct_type_index).unwrap();
+            ctx.alloc_instr(
+                StructAtomicCmpxchg {
+                    ty,
+                    field: field_index,
+                    ordering: atomic_ordering(ordering),
+                },
+                loc,
+            );
+        }
         Operator::ArrayNew { array_type_index } => {
             let ty = ctx.indices.get_type(array_type_index).unwrap();
             ctx.alloc_instr(ArrayNew { ty }, loc);
@@ -1360,6 +1536,155 @@ fn append_instruction(ctx: &mut ValidationContext, inst: Operator, loc: InstrLoc
         Operator::ArraySet { array_type_index } => {
             let ty = ctx.indices.get_type(array_type_index).unwrap();
             ctx.alloc_instr(ArraySet { ty }, loc);
+        }
+        Operator::ArrayAtomicGet {
+            ordering,
+            array_type_index,
+        } => {
+            let ty = ctx.indices.get_type(array_type_index).unwrap();
+            ctx.alloc_instr(
+                ArrayAtomicGet {
+                    ty,
+                    ordering: atomic_ordering(ordering),
+                },
+                loc,
+            );
+        }
+        Operator::ArrayAtomicGetS {
+            ordering,
+            array_type_index,
+        } => {
+            let ty = ctx.indices.get_type(array_type_index).unwrap();
+            ctx.alloc_instr(
+                ArrayAtomicGetS {
+                    ty,
+                    ordering: atomic_ordering(ordering),
+                },
+                loc,
+            );
+        }
+        Operator::ArrayAtomicGetU {
+            ordering,
+            array_type_index,
+        } => {
+            let ty = ctx.indices.get_type(array_type_index).unwrap();
+            ctx.alloc_instr(
+                ArrayAtomicGetU {
+                    ty,
+                    ordering: atomic_ordering(ordering),
+                },
+                loc,
+            );
+        }
+        Operator::ArrayAtomicSet {
+            ordering,
+            array_type_index,
+        } => {
+            let ty = ctx.indices.get_type(array_type_index).unwrap();
+            ctx.alloc_instr(
+                ArrayAtomicSet {
+                    ty,
+                    ordering: atomic_ordering(ordering),
+                },
+                loc,
+            );
+        }
+        Operator::ArrayAtomicRmwAdd {
+            ordering,
+            array_type_index,
+        } => {
+            let ty = ctx.indices.get_type(array_type_index).unwrap();
+            ctx.alloc_instr(
+                ArrayAtomicRmw {
+                    ty,
+                    ordering: atomic_ordering(ordering),
+                    op: AtomicOp::Add,
+                },
+                loc,
+            );
+        }
+        Operator::ArrayAtomicRmwSub {
+            ordering,
+            array_type_index,
+        } => {
+            let ty = ctx.indices.get_type(array_type_index).unwrap();
+            ctx.alloc_instr(
+                ArrayAtomicRmw {
+                    ty,
+                    ordering: atomic_ordering(ordering),
+                    op: AtomicOp::Sub,
+                },
+                loc,
+            );
+        }
+        Operator::ArrayAtomicRmwAnd {
+            ordering,
+            array_type_index,
+        } => {
+            let ty = ctx.indices.get_type(array_type_index).unwrap();
+            ctx.alloc_instr(
+                ArrayAtomicRmw {
+                    ty,
+                    ordering: atomic_ordering(ordering),
+                    op: AtomicOp::And,
+                },
+                loc,
+            );
+        }
+        Operator::ArrayAtomicRmwOr {
+            ordering,
+            array_type_index,
+        } => {
+            let ty = ctx.indices.get_type(array_type_index).unwrap();
+            ctx.alloc_instr(
+                ArrayAtomicRmw {
+                    ty,
+                    ordering: atomic_ordering(ordering),
+                    op: AtomicOp::Or,
+                },
+                loc,
+            );
+        }
+        Operator::ArrayAtomicRmwXor {
+            ordering,
+            array_type_index,
+        } => {
+            let ty = ctx.indices.get_type(array_type_index).unwrap();
+            ctx.alloc_instr(
+                ArrayAtomicRmw {
+                    ty,
+                    ordering: atomic_ordering(ordering),
+                    op: AtomicOp::Xor,
+                },
+                loc,
+            );
+        }
+        Operator::ArrayAtomicRmwXchg {
+            ordering,
+            array_type_index,
+        } => {
+            let ty = ctx.indices.get_type(array_type_index).unwrap();
+            ctx.alloc_instr(
+                ArrayAtomicRmw {
+                    ty,
+                    ordering: atomic_ordering(ordering),
+                    op: AtomicOp::Xchg,
+                },
+                loc,
+            );
+        }
+        Operator::ArrayAtomicRmwCmpxchg {
+            ordering,
+            array_type_index,
+        } => {
+            let ty = ctx.indices.get_type(array_type_index).unwrap();
+            ctx.alloc_instr(
+                ArrayAtomicCmpxchg {
+                    ty,
+                    ordering: atomic_ordering(ordering),
+                },
+                loc,
+            );
         }
         Operator::ArrayLen => {
             ctx.alloc_instr(ArrayLen {}, loc);
@@ -1921,105 +2246,6 @@ fn append_instruction(ctx: &mut ValidationContext, inst: Operator, loc: InstrLoc
             ordering: _,
             table_index: _,
         }
-        | Operator::StructAtomicGet {
-            ordering: _,
-            struct_type_index: _,
-            field_index: _,
-        }
-        | Operator::StructAtomicGetS {
-            ordering: _,
-            struct_type_index: _,
-            field_index: _,
-        }
-        | Operator::StructAtomicGetU {
-            ordering: _,
-            struct_type_index: _,
-            field_index: _,
-        }
-        | Operator::StructAtomicSet {
-            ordering: _,
-            struct_type_index: _,
-            field_index: _,
-        }
-        | Operator::StructAtomicRmwAdd {
-            ordering: _,
-            struct_type_index: _,
-            field_index: _,
-        }
-        | Operator::StructAtomicRmwSub {
-            ordering: _,
-            struct_type_index: _,
-            field_index: _,
-        }
-        | Operator::StructAtomicRmwAnd {
-            ordering: _,
-            struct_type_index: _,
-            field_index: _,
-        }
-        | Operator::StructAtomicRmwOr {
-            ordering: _,
-            struct_type_index: _,
-            field_index: _,
-        }
-        | Operator::StructAtomicRmwXor {
-            ordering: _,
-            struct_type_index: _,
-            field_index: _,
-        }
-        | Operator::StructAtomicRmwXchg {
-            ordering: _,
-            struct_type_index: _,
-            field_index: _,
-        }
-        | Operator::StructAtomicRmwCmpxchg {
-            ordering: _,
-            struct_type_index: _,
-            field_index: _,
-        }
-        | Operator::ArrayAtomicGet {
-            ordering: _,
-            array_type_index: _,
-        }
-        | Operator::ArrayAtomicGetS {
-            ordering: _,
-            array_type_index: _,
-        }
-        | Operator::ArrayAtomicGetU {
-            ordering: _,
-            array_type_index: _,
-        }
-        | Operator::ArrayAtomicSet {
-            ordering: _,
-            array_type_index: _,
-        }
-        | Operator::ArrayAtomicRmwAdd {
-            ordering: _,
-            array_type_index: _,
-        }
-        | Operator::ArrayAtomicRmwSub {
-            ordering: _,
-            array_type_index: _,
-        }
-        | Operator::ArrayAtomicRmwAnd {
-            ordering: _,
-            array_type_index: _,
-        }
-        | Operator::ArrayAtomicRmwOr {
-            ordering: _,
-            array_type_index: _,
-        }
-        | Operator::ArrayAtomicRmwXor {
-            ordering: _,
-            array_type_index: _,
-        }
-        | Operator::ArrayAtomicRmwXchg {
-            ordering: _,
-            array_type_index: _,
-        }
-        | Operator::ArrayAtomicRmwCmpxchg {
-            ordering: _,
-            array_type_index: _,
-        }
         | Operator::RefI31Shared
         | Operator::ContNew { cont_type_index: _ }
         | Operator::ContBind {
@@ -2043,5 +2269,13 @@ fn append_instruction(ctx: &mut ValidationContext, inst: Operator, loc: InstrLoc
         | _ => {
             unimplemented!("unsupported operator: {:?}", inst)
         }
+    }
+}
+
+/// The IR's memory order for wasmparser's.
+fn atomic_ordering(ordering: wasmparser::Ordering) -> AtomicOrdering {
+    match ordering {
+        wasmparser::Ordering::SeqCst => AtomicOrdering::SeqCst,
+        wasmparser::Ordering::AcqRel => AtomicOrdering::AcqRel,
     }
 }
